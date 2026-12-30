@@ -1,0 +1,18 @@
+# Nhật ký giao việc
+
+## 1. Lời giao đã dùng
+
+| Lần | Lời giao (chép nguyên văn) | Agent trả về gì | Bạn kiểm thế nào |
+|---|---|---|---|
+| 1 | Gửi `{bad` vào `POST /api/bookings` thì máy chủ bị tắt với lỗi: `SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)`. Viết test trượt trước, sau đó sửa mọi đường cùng kiểu lỗi để trả 400 kèm lời báo tiếng Việt và máy chủ không bị tắt. | Viết test trượt kiểm tra payload `{bad` cho `POST /api/bookings` trong `tests/safety.api.test.js`, sau đó thêm `readJsonObject` bắt lỗi `JSON.parse` trong `server/index.js` trả `400 {"error":"Dữ liệu gửi lên không đúng định dạng JSON"}` và bọc `try...catch` ở tầng server. | Chạy `node --test` pass; gửi lại `{bad` vào `POST /api/bookings` thấy trả `400` kèm thông báo tiếng Việt, gọi `GET /api/health` trả `200 {"ok":true}`. |
+| 2 | Gửi `""` (để trống) vào `POST /api/bookings` thì máy chủ bị tắt với lỗi: `SyntaxError: Unexpected end of JSON input`. Viết test trượt trước, sau đó sửa mọi đường cùng kiểu lỗi để trả 400 kèm lời báo tiếng Việt và máy chủ không bị tắt. | Thêm case `""` vào `tests/safety.api.test.js` và xử lý body rỗng trong `readJsonObject` (`allowEmpty: false`) ở `server/index.js` trả `400 {"error":"Dữ liệu gửi lên không được để trống"}`. | Chạy `node --test` pass; gửi lại `""` vào `POST /api/bookings` thấy trả `400` kèm thông báo tiếng Việt, gọi `GET /api/health` trả `200 {"ok":true}`. |
+| 3 | Gửi `null` vào `POST /api/bookings` thì máy chủ bị tắt với lỗi: `TypeError: Cannot destructure property 'roomId' of 'body' as it is null.`. Viết test trượt trước, sau đó sửa mọi đường cùng kiểu lỗi để trả 400 kèm lời báo tiếng Việt và máy chủ không bị tắt. | Thêm case `null` (và `[]`) vào `tests/safety.api.test.js`; trong `readJsonObject` kiểm tra `!parsed \|\| typeof parsed !== 'object' \|\| Array.isArray(parsed)` và trả `400 {"error":"Dữ liệu gửi lên không hợp lệ"}` cho cả `/api/bookings`, `/cancel`, `/reschedule`. | Chạy `node --test` pass; gửi lại `null` vào `POST /api/bookings` (và cả `/cancel`, `/reschedule`) đều trả `400` kèm thông báo tiếng Việt, gọi `GET /api/health` trả `200 {"ok":true}`. |
+| 4 | Gửi `{bad` vào `PATCH /api/bookings/1/cancel` thì máy chủ bị tắt với lỗi: `SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)`. Viết test trượt trước, sau đó sửa mọi đường cùng kiểu lỗi để trả 400 kèm lời báo tiếng Việt và máy chủ không bị tắt. | Thêm test kiểm tra `PATCH /api/bookings/:id/cancel` với `{bad`, `null`, `[]` trong `tests/safety.api.test.js`; sửa nhánh `/cancel` trong `server/index.js` dùng chung `readJsonObject(request, {allowEmpty: true})` và kiểm tra `scope` hợp lệ. | Chạy `node --test` (29/29 pass); gửi lại `{bad` vào `PATCH /api/bookings/1/cancel` thấy trả `400 {"error":"Dữ liệu gửi lên không đúng định dạng JSON"}`, gọi `GET /api/health` trả `200 {"ok":true}`. |
+
+## 2. Một chỗ agent làm lệch hoặc làm thiếu
+
+- Lệch gì: Không phát hiện chỗ lệch hay làm thiếu so với yêu cầu.
+- Phát hiện bằng cách nào: Đã kiểm tra trực tiếp trên 3 khía cạnh:
+  1. Gửi lại toàn bộ các trường hợp sai dạng (`{bad`, `""`, `null`, `{}`) vào `POST /api/bookings`, `PATCH /api/bookings/1/cancel` và `PATCH /api/bookings/1/reschedule` trên cùng một tiến trình máy chủ -> mọi request đều trả mã `400` kèm thông báo tiếng Việt, `GET /api/health` sau mỗi lần đều trả `200 {"ok":true}`.
+  2. Chạy toàn bộ bộ test tự động bằng `node --test` -> 29/29 test (gồm cả 3 test an toàn mới và các test đặt/hủy/đổi giờ cũ) đều pass.
+- Đã xử lý và kiểm lại ra sao: Không cần chỉnh sửa thêm; kết quả đã khớp hoàn toàn với bảng đối chiếu trong `answers.md`.
